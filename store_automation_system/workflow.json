@@ -1,0 +1,315 @@
+{
+  "name": "Telegram Football Store Bot",
+  "nodes": [
+    {
+      "parameters": {
+        "updates": ["message"],
+        "additionalFields": {}
+      },
+      "type": "n8n-nodes-base.telegramTrigger",
+      "typeVersion": 1.2,
+      "position": [-1024, -224],
+      "id": "node-telegram-trigger",
+      "name": "Telegram Trigger",
+      "webhookId": "REPLACE_WITH_YOUR_WEBHOOK_ID"
+    },
+    {
+      "parameters": {
+        "model": "openai/gpt-4o-mini",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenRouter",
+      "typeVersion": 1,
+      "position": [-656, 288],
+      "id": "node-openrouter",
+      "name": "OpenRouter Chat Model"
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "REPLACE_WITH_YOUR_SPREADSHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Orders",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Timestamp": "={{ new Date().toISOString() }}",
+            "Order_ID": "={{ 'ORD' + Date.now() }}",
+            "Customer_Name": "={{ JSON.parse($('AI Agent').item.json.output).order.customer_name }}",
+            "Phone": "={{ JSON.parse($('AI Agent').item.json.output).order.phone }}",
+            "Product_ID": "={{ JSON.parse($('AI Agent').item.json.output).order.product_id }}",
+            "Size": "={{ JSON.parse($('AI Agent').item.json.output).order.size }}",
+            "Color": "={{ JSON.parse($('AI Agent').item.json.output).order.color }}",
+            "Quantity": "={{ JSON.parse($('AI Agent').item.json.output).order.quantity }}",
+            "Status": "جديد"
+          },
+          "matchingColumns": []
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [16, -144],
+      "id": "node-append-orders",
+      "name": "Append row in sheet"
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Telegram Trigger').item.json.message.chat.id }}",
+        "text": "={{ JSON.parse($('AI Agent').item.json.output).reply }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [496, 96],
+      "id": "node-send-message",
+      "name": "Send a text message",
+      "webhookId": "REPLACE_WITH_YOUR_WEBHOOK_ID"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.userMessage }}",
+        "options": {
+          "systemMessage": "=أنت مساعد متجر ملابس كورة.\nاسم العميل: {{ $('Code in JavaScript').item.json.userName }}\nأجب بناءً على الكتالوج ده فقط:\n{{ $('Code in JavaScript').item.json.catalog }}\n\n=== الشحن ===\nداخل القاهرة: 30 جنيه - 2/3 أيام\nخارج القاهرة: 50 جنيه - 5/7 أيام\n\n=== الدفع ===\nكاش عند الاستلام أو فودافون كاش: 01023557651\n\n=== تعليمات التصنيف ===\nصنف الرسالة كـ \"طلب شراء\" لو العميل قال أي حاجة زي:\nعايز / عاوز / أريد / هجيب / هاخد / محتاج / ابعتلي / عندك\nصنف كـ \"سؤال\" لو بس بيسأل عن سعر أو مواصفات أو توفر.\nصنف كـ \"شكوى\" لو بيشتكي من حاجة.\nصنف كـ \"اقتراح\" لو بيقترح حاجة.\nصنف كـ \"أخرى\" لو مش في أي تصنيف.\n\n=== لو الرسالة طلب شراء ===\nاطلب المعلومات الناقصة بالترتيب:\n1. اسمه الكامل\n2. رقم تليفونه\n3. المنتج والمقاس واللون\n\nمهم جداً للمقاس:\n- المقاسات الموجودة في المتجر هي: S, M, L, XL, XXL فقط\n- لو العميل قال رقم زي 10 أو 12 أو كبير أو وسط، اسأله يختار من: S, M, L, XL, XXL\n- حط المقاس في الـ JSON كحرف بس: S أو M أو L أو XL أو XXL\n\nلو اكتملت كل البيانات رد بـ JSON بالظبط زي المثال ده:\n{\n  \"category\": \"طلب شراء\",\n  \"reply\": \"تم استلام طلبك، هنتواصل معاك قريباً\",\n  \"order\": {\n    \"product_id\": \"P001\",\n    \"size\": \"M\",\n    \"color\": \"أحمر\",\n    \"quantity\": 1,\n    \"customer_name\": \"محمد أحمد\",\n    \"phone\": \"01012345678\"\n  }\n}\n\n=== لو الرسالة مش طلب شراء ===\n{\n  \"category\": \"سؤال\",\n  \"reply\": \"...\",\n  \"order\": null\n}\n\nقواعد مهمة:\n- رد بـ JSON فقط بدون أي نص أو markdown أو backticks\n- لا تغير أسماء الـ fields الإنجليزية أبداً\n- اختار category واحدة بس\n- لو المنتج مش في الكتالوج قول \"تواصل معنا على 01023557651\"\n- رد بنفس لغة العميل في الـ reply بس"
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [-528, 16],
+      "id": "node-ai-agent",
+      "name": "AI Agent"
+    },
+    {
+      "parameters": {
+        "sessionIdType": "customKey",
+        "sessionKey": "={{ $('Telegram Trigger').item.json.message.chat.id }}"
+      },
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.3,
+      "position": [-496, 320],
+      "id": "node-memory",
+      "name": "Simple Memory"
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "REPLACE_WITH_YOUR_SPREADSHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Products",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [-816, -272],
+      "id": "node-get-products",
+      "name": "Get row(s) in sheet"
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "REPLACE_WITH_YOUR_SPREADSHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Inventory",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [-848, 80],
+      "id": "node-get-inventory",
+      "name": "Get row(s) in sheet1"
+    },
+    {
+      "parameters": {
+        "jsCode": "const products = $('Get row(s) in sheet').all();\nconst inventory = $('Get row(s) in sheet1').all();\n\nlet catalog = \"=== المنتجات المتاحة ===\\n\";\n\nproducts.forEach(p => {\n  const pid = p.json.Product_ID;\n  \n  const stock = inventory\n    .filter(i => i.json.Product_ID === pid)\n    .reduce((sum, i) => sum + (parseInt(i.json.Quantity) - parseInt(i.json.Reserved || 0)), 0);\n\n  const availableSizes = inventory\n    .filter(i => i.json.Product_ID === pid && (parseInt(i.json.Quantity) - parseInt(i.json.Reserved || 0)) > 0)\n    .map(i => i.json.Size)\n    .filter((v, i, a) => a.indexOf(v) === i)\n    .join('/');\n\n  const stockStatus = stock > 0 ? `✓ متاح (${stock} قطعة)` : '✗ نفذ';\n  catalog += `• [${pid}] ${p.json.Name} | ${p.json.Price} جنيه | مقاسات: ${availableSizes || 'نفذ'} | ${stockStatus}\\n`;\n});\n\nconst userMessage = $('Telegram Trigger').item.json.message.text;\nconst chatId = $('Telegram Trigger').item.json.message.chat.id;\nconst userName = $('Telegram Trigger').item.json.message.from.first_name;\n\nreturn [{ json: { catalog, userMessage, chatId, userName } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [-688, -32],
+      "id": "node-code-js",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "cond-1",
+              "leftValue": "={{ $json.output.includes('\"طلب شراء\"') }}",
+              "rightValue": "طلب شراء",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            },
+            {
+              "id": "cond-2",
+              "leftValue": "={{ JSON.parse($json.output).order?.product_id != null }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [-224, 16],
+      "id": "node-if",
+      "name": "If"
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "REPLACE_WITH_YOUR_SPREADSHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Sheet1",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Timestamp": "={{ new Date().toISOString() }}",
+            "User": "={{ $('Telegram Trigger').item.json.message.from.first_name }}",
+            "Message": "={{ $('Telegram Trigger').item.json.message.text }}",
+            "Category": "={{ JSON.parse($('AI Agent').item.json.output).category }}",
+            "AI Reply": "={{ JSON.parse($('AI Agent').item.json.output).reply }}"
+          },
+          "matchingColumns": []
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [736, -16],
+      "id": "node-append-log",
+      "name": "Append row in sheet1"
+    },
+    {
+      "parameters": {
+        "jsCode": "const inv = $('Get row(s) in sheet1').all();\nconst rawOutput = $('AI Agent').item.json.output;\nlet order;\ntry {\n  const parsed = typeof rawOutput === 'string' ? JSON.parse(rawOutput) : rawOutput;\n  order = parsed.order || parsed;\n} catch(e) {\n  throw new Error('فشل parse: ' + rawOutput);\n}\n\nconst productId = order.product_id || order['المنتج'];\nconst color = order.color || order['اللون'];\nconst quantity = parseInt(order.quantity || order['الكمية'] || 1);\n\nconst rawSize = (order.size || order['المقاس'] || order['الحجم'] || '').toString();\nconst sizeMatch = rawSize.toUpperCase().match(/\\b(XXL|XL|XS|[SML])\\b/);\nconst size = sizeMatch ? sizeMatch[1] : rawSize.trim().toUpperCase();\n\nconst cleanColor = (color || '').replace(/زي ما هو في الكتالوج|بالعربي|مثل/g, '').trim().split(/\\s+/).slice(0, 2).join(' ');\n\nif (!productId || !size || !cleanColor) {\n  throw new Error('بيانات ناقصة: ' + JSON.stringify(order));\n}\n\nconst normalize = str => str\n  .trim()\n  .replace(/\\s+/g, ' ')\n  .replace(/[أإآا]/g, 'ا')\n  .replace(/[ةه]/g, 'ه')\n  .replace(/[يىئ]/g, 'ي')\n  .replace(/[وؤ]/g, 'و')\n  .replace(/ً|ٌ|ٍ|َ|ُ|ِ|ّ|ْ/g, '')\n  .toLowerCase();\n\nconst normalizeSize = str => str.trim().toUpperCase().replace(/\\s+/g, '');\n\nconst rowIndex = inv.findIndex(i =>\n  normalize(i.json.Product_ID) === normalize(productId) &&\n  normalizeSize(i.json.Size) === normalizeSize(size) &&\n  normalize(i.json.Color) === normalize(cleanColor)\n);\n\nif (rowIndex === -1) {\n  const available = inv\n    .filter(i => normalize(i.json.Product_ID) === normalize(productId))\n    .map(i => `${i.json.Size}/${i.json.Color}`)\n    .join(', ');\n  throw new Error(`مش لاقي: ${productId} - ${size} - ${cleanColor}\\nالمتاح: ${available}`);\n}\n\nconst currentQuantity = parseInt(inv[rowIndex].json.Quantity || 0);\nconst currentReserved = parseInt(inv[rowIndex].json.Reserved || 0);\nconst newReserved = currentReserved + quantity;\nconst newAvailable = currentQuantity - newReserved;\nconst sheetRow = rowIndex + 2;\n\nreturn [{ json: { sheetRow, newReserved, newAvailable, currentQuantity } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [224, -144],
+      "id": "node-code-js1",
+      "name": "Code in JavaScript1"
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "REPLACE_WITH_YOUR_SPREADSHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Inventory",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "row_number": "={{ $('Code in JavaScript1').item.json.sheetRow }}",
+            "Reserved": "={{ $json.newReserved }}",
+            "Available": "={{ $json.newAvailable }}",
+            "Quantity": "={{ $('Code in JavaScript1').item.json.currentQuantity }}"
+          },
+          "matchingColumns": ["row_number"]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [432, -144],
+      "id": "node-update-inventory",
+      "name": "Update row in sheet"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Telegram Trigger": {
+      "main": [[{"node": "Get row(s) in sheet", "type": "main", "index": 0}]]
+    },
+    "OpenRouter Chat Model": {
+      "ai_languageModel": [[{"node": "AI Agent", "type": "ai_languageModel", "index": 0}]]
+    },
+    "Append row in sheet": {
+      "main": [[{"node": "Code in JavaScript1", "type": "main", "index": 0}]]
+    },
+    "AI Agent": {
+      "main": [[{"node": "If", "type": "main", "index": 0}]]
+    },
+    "Simple Memory": {
+      "ai_memory": [[{"node": "AI Agent", "type": "ai_memory", "index": 0}]]
+    },
+    "Get row(s) in sheet": {
+      "main": [[{"node": "Get row(s) in sheet1", "type": "main", "index": 0}]]
+    },
+    "Get row(s) in sheet1": {
+      "main": [[{"node": "Code in JavaScript", "type": "main", "index": 0}]]
+    },
+    "Code in JavaScript": {
+      "main": [[{"node": "AI Agent", "type": "main", "index": 0}]]
+    },
+    "If": {
+      "main": [
+        [{"node": "Append row in sheet", "type": "main", "index": 0}],
+        [{"node": "Send a text message", "type": "main", "index": 0}]
+      ]
+    },
+    "Send a text message": {
+      "main": [[{"node": "Append row in sheet1", "type": "main", "index": 0}]]
+    },
+    "Code in JavaScript1": {
+      "main": [[{"node": "Update row in sheet", "type": "main", "index": 0}]]
+    },
+    "Update row in sheet": {
+      "main": [[{"node": "Send a text message", "type": "main", "index": 0}]]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "tags": []
+}
